@@ -1,0 +1,70 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>アイコン作成</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&display=swap">
+<!-- アプリアイコンを描くページ。?shot=normal / ?shot=maskable で1枚だけ描く（headless Chrome でスクリーンショットして PNG にする） -->
+<body style="background:#ddd;display:flex;gap:16px;align-items:start">
+<canvas id="a" width="512" height="512"></canvas>
+<canvas id="b" width="512" height="512"></canvas>
+<script>
+// ピンクの地に、ステッカー風の金のコイン（¥）とハート、キラキラ
+function heart(c, x, y, r) {
+  c.moveTo(x, y + r * 0.9);
+  c.bezierCurveTo(x - r * 1.6, y - r * 0.2, x - r * 0.6, y - r * 1.3, x, y - r * 0.45);
+  c.bezierCurveTo(x + r * 0.6, y - r * 1.3, x + r * 1.6, y - r * 0.2, x, y + r * 0.9);
+}
+function star4(c, x, y, r, col) {
+  c.save(); c.fillStyle = col; c.beginPath();
+  for (let i = 0; i < 8; i++) { const a = -Math.PI / 2 + i * Math.PI / 4, rr = i % 2 ? r * 0.2 : r; i ? c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr) : c.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+  c.closePath(); c.fill(); c.restore();
+}
+function sticker(c, path, outline, ring) {
+  c.lineJoin = 'round';
+  path(); c.strokeStyle = '#a3285e'; c.lineWidth = outline; c.stroke();
+  path(); c.strokeStyle = '#fff'; c.lineWidth = ring; c.stroke();
+}
+function draw(cv, maskable) {
+  const c = cv.getContext('2d'), S = cv.width;
+  c.clearRect(0, 0, S, S);
+  // 背景（maskable は全面、通常は角丸）
+  const g = c.createLinearGradient(0, 0, S, S); g.addColorStop(0, '#ff9cc6'); g.addColorStop(1, '#ff4f93');
+  c.fillStyle = g; c.beginPath();
+  if (maskable) c.rect(0, 0, S, S); else c.roundRect(S * 0.04, S * 0.04, S * 0.92, S * 0.92, S * 0.2);
+  c.fill();
+  c.save(); c.clip();
+  c.fillStyle = 'rgba(255,255,255,0.22)';
+  for (let y = 0; y < S + 60; y += 64) for (let x = 0; x < S + 60; x += 64) { c.beginPath(); c.arc(x + ((y / 64) % 2 ? 32 : 0), y, 7, 0, 7); c.fill(); }
+  c.restore();
+  // コイン（中央・ステッカー風、少し傾ける）
+  const k = maskable ? 0.82 : 1, R = S * 0.3 * k, cx = S * 0.5, cy = S * 0.5;
+  c.save(); c.translate(cx, cy); c.rotate(-0.14);
+  const coin = () => { c.beginPath(); c.arc(0, 0, R, 0, Math.PI * 2); };
+  sticker(c, coin, R * 0.26, R * 0.15);
+  const cg = c.createLinearGradient(0, -R, 0, R); cg.addColorStop(0, '#fff3a0'); cg.addColorStop(1, '#ffb52e');
+  c.fillStyle = cg; coin(); c.fill();
+  c.strokeStyle = '#f0a020'; c.lineWidth = R * 0.08; c.beginPath(); c.arc(0, 0, R * 0.76, 0, Math.PI * 2); c.stroke();
+  c.fillStyle = '#e88a00'; c.font = `${Math.round(R * 1.05)}px "Mochiy Pop One", "Hiragino Maru Gothic ProN", sans-serif`;
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('¥', 0, R * 0.06);
+  c.fillStyle = 'rgba(255,255,255,0.85)'; c.beginPath(); c.ellipse(-R * 0.45, -R * 0.45, R * 0.1, R * 0.24, 0.7, 0, Math.PI * 2); c.fill();
+  c.restore();
+  // 右下のハート
+  const hx = cx + R * 0.78, hy = cy + R * 0.72, hr = R * 0.36;
+  const hp = () => { c.beginPath(); heart(c, hx, hy, hr); };
+  sticker(c, hp, hr * 0.42, hr * 0.24);
+  c.fillStyle = '#ff5c9a'; hp(); c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.8)'; c.beginPath(); c.ellipse(hx - hr * 0.55, hy - hr * 0.35, hr * 0.14, hr * 0.24, 0.6, 0, Math.PI * 2); c.fill();
+  star4(c, cx + R * 0.95, cy - R * 0.92, R * 0.24, '#fff');
+  star4(c, cx - R * 1.08, cy - R * 0.62, R * 0.16, '#fff8c4');
+  star4(c, cx - R * 0.9, cy + R * 0.95, R * 0.12, '#fff');
+}
+(async () => {
+  try { await document.fonts.load('100px "Mochiy Pop One"', '¥'); } catch (e) {}
+  const q = new URLSearchParams(location.search);
+  if (q.has('shot')) {
+    document.body.style.cssText = 'margin:0;background:transparent';
+    document.body.replaceChildren(document.getElementById(q.get('shot') === 'maskable' ? 'b' : 'a'));
+    draw(document.body.firstChild, q.get('shot') === 'maskable');
+  } else { draw(document.getElementById('a'), false); draw(document.getElementById('b'), true); }
+  document.title = 'ready';
+})();
+</script>

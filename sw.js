@@ -1,6 +1,6 @@
 // オフラインでも開けるようにする Service Worker
 // ページ本体はネットワーク優先（公開ページを更新すると次に開いたとき新しくなる）、つながらないときは保存しておいた分を出す
-const CACHE = 'arigatou-v1';
+const CACHE = 'arigatou-v2';
 const FONT_CACHE = 'arigatou-fonts-v1';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/favicon-32.png'];
 

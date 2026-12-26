@@ -57,7 +57,7 @@
       ]
     },
     "dmg": {
-      "title": "ありがとう演出メーカー"
+      "title": "スパチャ演出メーカー"
     },
     "win": {
       "target": [
@@ -73,8 +73,8 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "shortcutName": "ありがとう演出メーカー",
-      "uninstallDisplayName": "ありがとう演出メーカー"
+      "shortcutName": "スパチャ演出メーカー",
+      "uninstallDisplayName": "スパチャ演出メーカー"
     }
   }
 }

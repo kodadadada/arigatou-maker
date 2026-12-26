@@ -1,4 +1,4 @@
-# ありがとう演出メーカー
+# スパチャ演出メーカー
 
 チャンネル登録・スーパーチャット・メンバーシップ・メンバーギフト・ジュエルのお礼モーションを作って、動画（WebM / MP4）や静止画（PNG）で書き出せるブラウザツールです。`index.html` をブラウザで開くだけで使えます。わんコメのテンプレートとして OBS に置けば、スパチャなどが届いたときに自動で演出を流せます。
 
@@ -26,7 +26,7 @@
    xattr -d com.apple.quarantine ~/Downloads/arigatou-maker-*-mac-*.dmg
    ```
 2. `.dmg` を開き、「ArigatouMaker」を「Applications」フォルダにドラッグします
-3. 「アプリケーション」フォルダの「ありがとう演出メーカー」を起動します
+3. 「アプリケーション」フォルダの「スパチャ演出メーカー」を起動します
 
 アプリを入れたあとで「破損している」と出た場合は、`xattr -dr com.apple.quarantine /Applications/ArigatouMaker.app` を実行してから開き直してください。
 

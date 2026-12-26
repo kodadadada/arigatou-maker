@@ -13,7 +13,7 @@ function createWindow() {
     height: 900,
     minWidth: 420,
     minHeight: 500,
-    title: 'ありがとう演出メーカー',
+    title: 'スパチャ演出メーカー',
     backgroundColor: '#fff6fa',
     icon: path.join(ROOT, 'icons', 'icon-512.png'),
     webPreferences: {
