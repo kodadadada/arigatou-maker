@@ -52,7 +52,7 @@ async function templateRoot() {
 
 // 「設定を保存」：テンプレート（index.html・template.json）と settings.json をまとめてわんコメに入れる
 ipcMain.handle('save-onecomme', async (_e, json) => {
-  if (typeof json !== 'string' || json.length > 60 * 1024 * 1024) throw new Error('bad settings');
+  if (typeof json !== 'string' || json.length > 120 * 1024 * 1024) throw new Error('bad settings');
   if (JSON.parse(json).app !== 'arigatou-maker') throw new Error('bad settings');
   const root = await templateRoot();
   try { await fs.access(root); } catch (e) { return { ok: false, reason: 'no-onecomme', root }; }

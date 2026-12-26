@@ -306,6 +306,12 @@ body.overlay #stage { position: fixed; inset: 0; width: 100vw; height: 100vh; ma
           </label>
           <input type="file" id="bgInput" accept="image/*">
         </div>
+        <div id="bgVideoRow" hidden>
+          <label class="drop" for="bgVideoInput">
+            <div><strong id="bgVideoName">背景の動画を選ぶ</strong><span>mp4 / webm / mov（40MB まで）。演出のあいだ最初から流れて、短ければくり返します</span></div>
+          </label>
+          <input type="file" id="bgVideoInput" accept="video/*">
+        </div>
       </section>
 
       <section class="card">
@@ -381,6 +387,7 @@ const st = {
   // わんコメテンプレートで自動で流す種類と、settings.json に入れる画像・音（data URL）
   triggers: { sc: true, mgift: true, member: false, jewel: false },
   imgData: null, bgData: null, seData: null,
+  bgVideo: null, bgVideoData: null, // 背景の動画（再生用の video 要素と、保存用の data URL）
 };
 const OVERLAY = new URLSearchParams(location.search).has('overlay');
 const per = () => st.per[st.kind];
@@ -607,29 +614,92 @@ function layout(c, W, H) {
 const BGS = {
   alpha: { name: '透過', hint: 'Chrome で書き出すと背景が透明な WebM になります。OBS のメディアソースにそのまま重ねられます。' },
   green: { name: 'グリーンバック', hint: '緑一色の背景です。編集ソフトや OBS のクロマキーで抜いて使えます。MP4 でも書き出せます。' },
-  pastel: { name: 'パステル', hint: 'テーマ色のかわいい背景つき。そのまま動画素材として使えます。' },
+  pastel: { name: 'パステル', hint: 'テーマ色のやさしい地に、白い水玉が流れます。' },
+  stripe: { name: 'ストライプ', hint: 'テーマ色のななめストライプが流れます。' },
+  heart: { name: 'ハート柄', hint: 'テーマ色のハートが、ふわふわ上に流れます。' },
+  night: { name: '夜空', hint: '夜空に星がまたたく、少し大人っぽい背景です。' },
+  grad: { name: 'グラデーション', hint: 'テーマ色のグラデーションが、ゆっくり色を変えます。' },
   image: { name: '画像', hint: '好きな背景画像の上に重ねます。' },
+  video: { name: '動画', hint: '好きな動画を背景にして、くり返し流します（動画の音は出ません）。わんコメのテンプレートでも流れます。' },
 };
-function drawBg(c, t, W, H, L, col) {
-  c.clearRect(0, 0, W, H);
-  if (st.bg === 'green') { c.fillStyle = '#00ff00'; c.fillRect(0, 0, W, H); return; }
-  if (st.bg === 'alpha') return;
-  if (st.bg === 'image' && st.bgImg) {
-    const im = st.bgImg, z = 1.04 + t * 0.012, k = Math.max(W / im.width, H / im.height) * z;
-    c.drawImage(im, (W - im.width * k) / 2, (H - im.height * k) / 2, im.width * k, im.height * k);
-    c.fillStyle = 'rgba(255,255,255,0.12)'; c.fillRect(0, 0, W, H);
-  } else {
+// テーマ色を使って描く柄の背景
+const PATTERNS = {
+  pastel(c, t, W, H, s, col) {
     const gr = c.createLinearGradient(0, 0, W, H);
     gr.addColorStop(0, mix(col, '#ffffff', 0.86)); gr.addColorStop(1, mix(col, '#ffffff', 0.68));
     c.fillStyle = gr; c.fillRect(0, 0, W, H);
     // 斜めに流れる水玉
-    const step = 64 * L.s, off = (t * 22 * L.s) % step;
+    const step = 64 * s, off = (t * 22 * s) % step;
     c.fillStyle = 'rgba(255,255,255,0.55)';
     for (let y = -step; y < H + step; y += step) for (let x = -step; x < W + step; x += step) {
       const odd = Math.round(y / step) % 2 ? step / 2 : 0;
-      c.beginPath(); c.arc(x + odd + off, y + off, 9 * L.s, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.arc(x + odd + off, y + off, 9 * s, 0, Math.PI * 2); c.fill();
     }
+  },
+  stripe(c, t, W, H, s, col) {
+    c.fillStyle = mix(col, '#ffffff', 0.84); c.fillRect(0, 0, W, H);
+    const w = 44 * s, off = (t * 40 * s) % (w * 2);
+    c.save(); c.translate(W / 2, H / 2); c.rotate(-Math.PI / 4);
+    c.fillStyle = mix(col, '#ffffff', 0.62);
+    const R = Math.hypot(W, H);
+    for (let x = -R - w * 2 + off; x < R; x += w * 2) c.fillRect(x, -R, w, R * 2);
+    c.restore();
+  },
+  heart(c, t, W, H, s, col) {
+    c.fillStyle = mix(col, '#ffffff', 0.86); c.fillRect(0, 0, W, H);
+    const step = 90 * s, off = (t * 26 * s) % step;
+    for (let y = -step; y < H + step; y += step) for (let x = -step; x < W + step; x += step) {
+      const odd = Math.round(y / step) % 2 ? step / 2 : 0;
+      c.fillStyle = Math.round((x + y) / step) % 3 ? mix(col, '#ffffff', 0.45) : 'rgba(255,255,255,0.9)';
+      c.beginPath(); heartPath(c, x + odd, y - off, 20 * s); c.fill();
+    }
+  },
+  night(c, t, W, H, s, col) {
+    const gr = c.createLinearGradient(0, 0, 0, H);
+    gr.addColorStop(0, '#15123a'); gr.addColorStop(1, mix(col, '#15123a', 0.62));
+    c.fillStyle = gr; c.fillRect(0, 0, W, H);
+    // ぼんやりした光の玉と、またたく星
+    for (let i = 0; i < 7; i++) {
+      const x = rnd(i + 400) * W, y = rnd(i + 410) * H + Math.sin(t * 0.5 + i) * 12 * s, r = (60 + rnd(i + 420) * 90) * s;
+      const g = c.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, rgba(col, 0.28)); g.addColorStop(1, rgba(col, 0));
+      c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    for (let i = 0; i < 70; i++) {
+      const tw = 0.35 + 0.65 * Math.abs(Math.sin(t * (1 + rnd(i + 500) * 2) + i));
+      c.globalAlpha = tw;
+      if (i % 9 === 0) twinkle(c, rnd(i + 300) * W, rnd(i + 350) * H, (6 + rnd(i + 360) * 6) * s, '#fff8d0');
+      else { c.fillStyle = '#ffffff'; c.beginPath(); c.arc(rnd(i + 300) * W, rnd(i + 350) * H, (1 + rnd(i + 370) * 1.6) * s, 0, Math.PI * 2); c.fill(); }
+    }
+    c.globalAlpha = 1;
+  },
+  grad(c, t, W, H, s, col) {
+    const a = t * 0.3, R = Math.hypot(W, H) / 2;
+    const gr = c.createLinearGradient(W / 2 - Math.cos(a) * R, H / 2 - Math.sin(a) * R, W / 2 + Math.cos(a) * R, H / 2 + Math.sin(a) * R);
+    gr.addColorStop(0, mix(col, '#ffffff', 0.55)); gr.addColorStop(0.5, mix(col, '#ffe3f1', 0.35)); gr.addColorStop(1, mix(col, '#7f5cff', 0.25));
+    c.fillStyle = gr; c.fillRect(0, 0, W, H);
+  },
+};
+// 背景の画像・動画は、少し大きめに画面いっぱいに敷く
+function cover(c, src, sw, sh, W, H, z = 1) {
+  const k = Math.max(W / sw, H / sh) * z;
+  c.drawImage(src, (W - sw * k) / 2, (H - sh * k) / 2, sw * k, sh * k);
+}
+function drawBg(c, t, W, H, L, col) {
+  c.clearRect(0, 0, W, H);
+  if (st.bg === 'green') { c.fillStyle = '#00ff00'; c.fillRect(0, 0, W, H); return; }
+  if (st.bg === 'alpha') return;
+  if (st.bg === 'video') {
+    const v = st.bgVideo;
+    if (v && v.readyState >= 2) cover(c, v, v.videoWidth, v.videoHeight, W, H);
+    else PATTERNS.pastel(c, t, W, H, L.s, col); // 動画を選ぶまではパステルで仮表示
+    return; // 動画には光線を重ねない
   }
+  if (st.bg === 'image' && st.bgImg) {
+    cover(c, st.bgImg, st.bgImg.width, st.bgImg.height, W, H, 1.04 + t * 0.012);
+    c.fillStyle = 'rgba(255,255,255,0.12)'; c.fillRect(0, 0, W, H);
+  } else (PATTERNS[st.bg] || PATTERNS.pastel)(c, t, W, H, L.s, col);
+  if (st.bg === 'night') return; // 夜空は光線なし
   // 中心からの光線
   const n = 18, rot = t * 0.25, R = Math.hypot(W, H);
   c.save(); c.translate(L.icon.x, L.titleMid.y); c.rotate(rot);
@@ -901,11 +971,17 @@ async function play(onDone) {
   const p0 = performance.now() + 120;
   scheduleAudio(actx.currentTime + 0.12);
   const { end } = timeline();
+  // 背景が動画なら、演出に合わせて頭から流す
+  const v = st.bg === 'video' ? st.bgVideo : null;
+  if (v) { v.currentTime = 0; v.play().catch(() => {}); }
   const tick = () => {
     const t = Math.max(0, (performance.now() - p0) / 1000);
     render(ctx, t, cv.width, cv.height);
     if (t < end) anim = requestAnimationFrame(tick);
-    else { playing = false; onDone ? onDone() : setTimeout(() => { if (!playing) drawStill(); }, 700); }
+    else {
+      playing = false; if (v) v.pause();
+      onDone ? onDone() : setTimeout(() => { if (!playing) drawStill(); }, 700);
+    }
   };
   render(ctx, 0, cv.width, cv.height);
   anim = requestAnimationFrame(tick);
@@ -1017,7 +1093,7 @@ function chips(el, defs, name, get, set) {
   });
 }
 chips($('#bgChips'), BGS, 'bg', () => st.bg, (k) => {
-  st.bg = k; $('#bgHint').textContent = BGS[k].hint; $('#bgImgRow').hidden = k !== 'image';
+  st.bg = k; $('#bgHint').textContent = BGS[k].hint; $('#bgImgRow').hidden = k !== 'image'; $('#bgVideoRow').hidden = k !== 'video';
   $('#stageBox').classList.toggle('checker', k === 'alpha');
   $('#stageBox').style.background = k === 'alpha' ? '' : '#fff';
   drawStill();
@@ -1106,6 +1182,27 @@ $('#bgInput').addEventListener('change', async (e) => {
   const f = e.target.files[0]; if (!f) return;
   try { const { im, url } = await loadImage(f); st.bgImg = im; st.bgData = url; $('#bgThumb').src = url; drawStill(); }
   catch (err) { msg('背景画像を読み込めませんでした。', true); }
+});
+// 背景の動画：音なし・くり返しで用意しておき、演出を流すたびに頭から再生する
+function setBgVideo(url) {
+  return new Promise((res, rej) => {
+    const v = document.createElement('video');
+    v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto';
+    v.onloadeddata = () => { st.bgVideo = v; res(v); };
+    v.onerror = () => rej(new Error('bad video'));
+    v.src = url;
+  });
+}
+const BG_VIDEO_MAX = 40 * 1024 * 1024;
+$('#bgVideoInput').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  if (f.size > BG_VIDEO_MAX) { msg(`動画が大きすぎます（${(f.size / 1048576).toFixed(0)}MB）。40MB 以下の短い動画にしてください。`, true); return; }
+  try {
+    const v = await setBgVideo(URL.createObjectURL(f));
+    st.bgVideoData = await readDataURL(f);
+    $('#bgVideoName').textContent = `${f.name}（${v.duration.toFixed(1)}秒）`;
+    msg('背景の動画を読み込みました。▶ 再生で確認できます。'); drawStill();
+  } catch (err) { msg('この動画は読み込めませんでした。mp4 か webm で試してください。', true); }
 });
 
 const box = $('#stageBox');
@@ -1229,7 +1326,7 @@ $('#ocGifts').addEventListener('change', ocRender);
 
 // ---------- 設定ファイル（settings.json） ----------
 const SAVE_KEYS = ['aspect', 'res', 'bg', 'per', 'scAuto', 'honor', 'font', 'textSize', 'showIcon', 'scale', 'posX', 'posY', 'flip',
-  'seOffset', 'seVol', 'blips', 'dur', 'outro', 'gScale', 'gx', 'gy', 'triggers', 'imgData', 'bgData', 'seData'];
+  'seOffset', 'seVol', 'blips', 'dur', 'outro', 'gScale', 'gx', 'gy', 'triggers', 'imgData', 'bgData', 'seData', 'bgVideoData'];
 const TRIGGERS = { sc: 'スーパーチャット・スーパーステッカー（名前と金額）', mgift: 'メンバーシップギフト（贈った人の名前）', member: 'メンバー加入（名前）', jewel: 'ジュエル（名前と数）' };
 const settingsJSON = () => JSON.stringify({ app: 'arigatou-maker', version: 1, ...Object.fromEntries(SAVE_KEYS.map((k) => [k, st[k]])) });
 async function applySettings(o) {
@@ -1241,6 +1338,11 @@ async function applySettings(o) {
   Object.values(st.per).forEach((p) => delete p.iconData); // 以前の版で保存したアイコン画像は使わない
   st.img = st.imgData ? await imageFrom(st.imgData).catch(() => null) : null;
   st.bgImg = st.bgData ? await imageFrom(st.bgData).catch(() => null) : null;
+  // 動画は data URL のままだと重いので、いったん Blob にしてから再生用に読み込む
+  st.bgVideo = null;
+  if (st.bgVideoData) {
+    try { await setBgVideo(URL.createObjectURL(await (await fetch(st.bgVideoData)).blob())); } catch (e) { st.bgVideo = null; }
+  }
   st.seBuf = null;
   if (st.seData) {
     ensureAudio();
@@ -1261,6 +1363,7 @@ function syncUI() {
   if (st.imgData) { $('#imgThumb').src = st.imgData; $('#imgLabel').textContent = '画像を変える'; $('#charCtl').hidden = false; }
   else { $('#imgThumb').removeAttribute('src'); $('#imgLabel').textContent = '画像を選ぶ（なくてもOK）'; $('#charCtl').hidden = true; }
   if (st.bgData) $('#bgThumb').src = st.bgData;
+  $('#bgVideoName').textContent = st.bgVideo ? `保存されていた動画（${st.bgVideo.duration.toFixed(1)}秒）` : '背景の動画を選ぶ';
   $('#seFileName').textContent = st.seBuf ? `保存されていた効果音（${st.seBuf.duration.toFixed(1)}秒）` : '効果音ファイルを選ぶ';
   syncKind(); setSize();
 }
