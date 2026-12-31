@@ -1,6 +1,7 @@
 // Mac / Windows 用アプリ（Electron）の本体。中身は公開ページと同じ index.html をそのまま開く
 const { app, BrowserWindow, ipcMain, session, shell } = require('electron');
 const fs = require('node:fs/promises');
+const { writeFileSync, renameSync } = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
@@ -51,9 +52,12 @@ async function templateRoot() {
 }
 
 // 「設定を保存」：テンプレート（index.html・template.json）と settings.json をまとめてわんコメに入れる
-ipcMain.handle('save-onecomme', async (_e, json) => {
+function checkSettings(json) {
   if (typeof json !== 'string' || json.length > 120 * 1024 * 1024) throw new Error('bad settings');
   if (JSON.parse(json).app !== 'arigatou-maker') throw new Error('bad settings');
+}
+ipcMain.handle('save-onecomme', async (_e, json) => {
+  checkSettings(json);
   const root = await templateRoot();
   try { await fs.access(root); } catch (e) { return { ok: false, reason: 'no-onecomme', root }; }
   const dir = path.join(root, 'custom', TEMPLATE_NAME);
@@ -62,6 +66,23 @@ ipcMain.handle('save-onecomme', async (_e, json) => {
   await fs.copyFile(path.join(ROOT, 'template.json'), path.join(dir, 'template.json'));
   await fs.writeFile(path.join(dir, 'settings.json'), json, 'utf8');
   return { ok: true, dir };
+});
+
+// 前回の設定：アプリが自動で控えておき、次に起動したときに戻す。控えがなければわんコメに保存した設定を使う
+const lastFile = () => path.join(app.getPath('userData'), 'last-settings.json');
+function saveLast(json) {
+  checkSettings(json);
+  // 書いている途中で終了しても前の控えが壊れないよう、別名で書いてから入れ替える
+  writeFileSync(`${lastFile()}.tmp`, json, 'utf8');
+  renameSync(`${lastFile()}.tmp`, lastFile());
+}
+ipcMain.handle('save-last', (_e, json) => saveLast(json));
+ipcMain.on('save-last-sync', (e, json) => { // 閉じる直前用
+  try { saveLast(json); e.returnValue = true; } catch (err) { e.returnValue = false; }
+});
+ipcMain.handle('load-last', async () => {
+  const read = async (file) => { try { const json = await fs.readFile(file, 'utf8'); checkSettings(json); return json; } catch (e) { return null; } };
+  return await read(lastFile()) || read(path.join(await templateRoot(), 'custom', TEMPLATE_NAME, 'settings.json'));
 });
 
 // 更新のお知らせ：GitHub の最新リリースと今のバージョンを比べる（自動で入れ替えはしない。Mac は署名なしだと自動更新できないため）

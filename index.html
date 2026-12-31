@@ -1325,10 +1325,10 @@ $('#ocBtn').addEventListener('click', ocConnect);
 $('#ocGifts').addEventListener('change', ocRender);
 
 // ---------- 設定ファイル（settings.json） ----------
-const SAVE_KEYS = ['aspect', 'res', 'bg', 'per', 'scAuto', 'honor', 'font', 'textSize', 'showIcon', 'scale', 'posX', 'posY', 'flip',
+const SAVE_KEYS = ['aspect', 'res', 'bg', 'per', 'scAuto', 'honor', 'message', 'font', 'textSize', 'showIcon', 'scale', 'posX', 'posY', 'flip',
   'seOffset', 'seVol', 'blips', 'dur', 'outro', 'gScale', 'gx', 'gy', 'triggers', 'imgData', 'bgData', 'seData', 'bgVideoData'];
 const TRIGGERS = { sc: 'スーパーチャット・スーパーステッカー（名前と金額）', mgift: 'メンバーシップギフト（贈った人の名前）', member: 'メンバー加入（名前）', jewel: 'ジュエル（名前と数）' };
-const settingsJSON = () => JSON.stringify({ app: 'arigatou-maker', version: 1, ...Object.fromEntries(SAVE_KEYS.map((k) => [k, st[k]])) });
+const settingsJSON = (extra) => JSON.stringify({ app: 'arigatou-maker', version: 1, ...Object.fromEntries(SAVE_KEYS.map((k) => [k, st[k]])), ...extra });
 async function applySettings(o) {
   if (!o || o.app !== 'arigatou-maker') throw new Error('not settings');
   const trig = st.triggers;
@@ -1357,6 +1357,7 @@ function syncUI() {
   ['honor', 'showIcon', 'flip', 'outro', 'blips', 'scAuto'].forEach((k) => ($('#' + k).checked = !!st[k]));
   Object.keys(TRIGGERS).forEach((k) => ($('#trig-' + k).checked = !!st.triggers[k]));
   $('#font').value = st.font;
+  $('#message').value = st.message;
   const bg = document.querySelector(`#bgChips input[value="${st.bg}"]`); if (bg) { bg.checked = true; bg.dispatchEvent(new Event('change')); }
   document.querySelectorAll('#aspectSeg button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.aspect === st.aspect));
   document.querySelectorAll('#resSeg button').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.res === st.res));
@@ -1505,12 +1506,38 @@ if (APP && APP.checkUpdate && !OVERLAY) {
   setInterval(checkUpdate, 6 * 60 * 60 * 1000);
 }
 
+// ---------- 前回の設定（アプリのときだけ） ----------
+// 起動時に前回の設定を戻し、そのあとは変わったときだけ控える
+const DATA_KEYS = ['imgData', 'bgData', 'seData', 'bgVideoData'];
+// 画像や動画は大きいので、毎回 JSON にせず文字列どうしを比べて変化を見る
+const snapshot = () => [JSON.stringify([st.kind, ...SAVE_KEYS.filter((k) => !DATA_KEYS.includes(k)).map((k) => st[k])]), ...DATA_KEYS.map((k) => st[k])];
+const lastJSON = () => settingsJSON({ kind: st.kind });
+async function restoreLast() {
+  try {
+    const json = await APP.loadLast();
+    if (json) {
+      const o = JSON.parse(json);
+      await applySettings(o); if (KINDS[o.kind]) setKind(o.kind);
+      syncUI(); await loadFonts(); drawStill(); msg('前回の設定を読み込みました。');
+    }
+  } catch (e) { msg('前回の設定を読み込めませんでした。', true); }
+  let saved = snapshot();
+  const changed = () => { const now = snapshot(); return now.some((v, i) => v !== saved[i]) ? now : null; };
+  setInterval(() => {
+    const now = changed(); if (!now) return;
+    const before = saved; saved = now;
+    APP.saveLast(lastJSON()).catch(() => { saved = before; });
+  }, 2000);
+  addEventListener('beforeunload', () => { if (changed()) APP.saveLastSync(lastJSON()); });
+}
+
 // ---------- boot ----------
 if (OVERLAY) overlayBoot();
 else {
   syncKind();
   setSize();
   loadFonts().then(() => { syncKind(); drawStill(); });
+  if (APP && APP.loadLast) restoreLast();
 }
 })();
 </script>
